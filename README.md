@@ -10,7 +10,7 @@
 ![Trivy](https://img.shields.io/badge/Scan-Trivy-1904DA)
 ![DevSecOps](https://img.shields.io/badge/Th%C3%A8me-DevSecOps-1F5F73)
 
-[🌐 Guide pas à pas (site)](https://ilyas-Bou-Laabd.github.io/k8s-security-lab/) · [📊 Présentation](presentation/kubernetes-orchestration.pptx) · [📁 Manifestes YAML](yaml/)
+[🌐 Guide pas à pas (site)](https://ilyas-bou-laabd.github.io/k8s-security-lab/) · [📊 Présentation](presentation/kubernetes-orchestration.pptx) · [📁 Manifestes YAML](yaml/)
 
 </div>
 
@@ -18,15 +18,17 @@
 
 ## 📖 Sommaire
 
-- [Le projet en bref](#-le-projet-en-bref)
-- [Ce que le projet prouve](#-ce-que-le-projet-prouve)
-- [Architecture du lab](#-architecture-du-lab)
-- [Structure du dépôt](#-structure-du-dépôt)
-- [Démarrage rapide](#-démarrage-rapide)
-- [Les trois phases](#-les-trois-phases)
-- [Limites et honnêteté](#-limites-et-honnêteté)
-- [Pistes d’amélioration](#-pistes-damélioration)
-- [Équipe](#-équipe)
+- [Le projet en bref](#projet)
+- [Ce que le projet prouve](#prouve)
+- [Architecture du lab](#architecture)
+- [Structure du dépôt](#structure)
+- [Démarrage rapide](#demarrage)
+- [Les trois phases](#phases)
+- [Limites et honnêteté](#limites)
+- [Pistes d’amélioration](#ameliorations)
+- [Équipe](#equipe)
+
+<a id="projet"></a>
 
 ## 🎯 Le projet en bref
 
@@ -50,6 +52,8 @@ flowchart LR
 
 > Le principe : on compare un frontend **vulnérable** (root, token monté, réseau ouvert) à un frontend **durci**, dans le même cluster, avec les mêmes attaques.
 
+<a id="prouve"></a>
+
 ## ✅ Ce que le projet prouve
 
 | Couche de défense | Contrôle Kubernetes | Attaque bloquée |
@@ -65,6 +69,8 @@ flowchart LR
 | Supply chain | Image `nginx-unprivileged` + Trivy | Déployer une image ou une config à risque |
 
 Ces couches illustrent la **défense en profondeur**, le **réseau Zero-Trust** et l’**infrastructure immuable**.
+
+<a id="architecture"></a>
 
 ## 🏗️ Architecture du lab
 
@@ -95,6 +101,8 @@ flowchart TB
 | `postgres` + PVC | Les « données sensibles », stockées sur un volume persistant |
 | `NetworkPolicies` | `default-deny-all`, puis autorisations minimales |
 
+<a id="structure"></a>
+
 ## 📁 Structure du dépôt
 
 ```text
@@ -113,15 +121,17 @@ k8s-security-lab/
     └── screenshots/                   ← vos captures d’écran (attaquant | défenseur)
 ```
 
+<a id="demarrage"></a>
+
 ## 🚀 Démarrage rapide
 
-> Le guide complet, avec l’installation des outils et le dépannage, est sur le **[site du projet](https://VOTRE-UTILISATEUR.github.io/k8s-security-lab/)**.
+> Le guide complet, avec l’installation des outils et le dépannage, est sur le **[site du projet](https://ilyas-bou-laabd.github.io/k8s-security-lab/)**.
 
 **Prérequis :** Docker, `minikube`, `kubectl`, `helm`, `trivy` · 2 CPU et 8 Go de RAM minimum (4 CPU et 16 Go recommandés) · 20 Go de disque libre.
 
 ```bash
 # 1. Récupérer le projet
-git clone https://github.com/VOTRE-UTILISATEUR/k8s-security-lab.git
+git clone https://github.com/Ilyas-Bou-Laabd/k8s-security-lab.git
 cd k8s-security-lab/yaml
 
 # 2. Cluster avec Calico (indispensable pour les NetworkPolicies)
@@ -152,6 +162,8 @@ helm uninstall falco -n falco && kubectl delete namespace falco demo   # reset r
 minikube delete                                                        # reset complet
 ```
 
+<a id="phases"></a>
+
 ## 🎬 Les trois phases
 
 | Phase | Rôle | Ce qu’on montre |
@@ -179,6 +191,8 @@ Captures d'écran : placez vos images dans docs/screenshots/ puis décommentez c
 | ![Phase 2](docs/screenshots/phase2-attaquant.png) | ![Falco](docs/screenshots/phase3-falco.png) |
 -->
 
+<a id="limites"></a>
+
 ## ⚖️ Limites et honnêteté
 
 - **C’est une simulation.** `kubectl exec` remplace une vraie faille RCE : on part du principe que l’attaquant a déjà un shell.
@@ -187,6 +201,8 @@ Captures d'écran : placez vos images dans docs/screenshots/ puis décommentez c
 - **Falco est exigeant sur Minikube** (accès au noyau) : testez-le avant la démonstration.
 - Le niveau d’alerte par défaut de Falco est `Notice` ; passer en `CRITICAL` demande une règle personnalisée.
 
+<a id="ameliorations"></a>
+
 ## 🔭 Pistes d’amélioration
 
 - Réponse automatique aux alertes avec **Falco Talon**.
@@ -194,6 +210,8 @@ Captures d'écran : placez vos images dans docs/screenshots/ puis décommentez c
 - Corriger les remarques de Trivy : limites de ressources (CPU/mémoire) et `runAsUser` supérieur à 10000.
 - Épingler les images par **digest** et signer les images.
 - Ajouter une PodDisruptionBudget et des sondes de santé.
+
+<a id="equipe"></a>
 
 ## 👥 Équipe
 
