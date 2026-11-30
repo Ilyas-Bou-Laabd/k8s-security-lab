@@ -10,7 +10,7 @@
 ![Trivy](https://img.shields.io/badge/Scan-Trivy-1904DA)
 ![DevSecOps](https://img.shields.io/badge/Th%C3%A8me-DevSecOps-1F5F73)
 
-[🌐 Guide pas à pas (site)](https://VOTRE-UTILISATEUR.github.io/k8s-security-lab/) · [📊 Présentation](presentation/kubernetes-orchestration.pptx) · [📁 Manifestes YAML](yaml/)
+[🌐 Guide pas à pas (site)](https://Ilyas-Bou-Laabd.github.io/k8s-security-lab/) · [📊 Présentation](presentation/kubernetes-orchestration.pptx) · [📁 Manifestes YAML](yaml/)
 
 </div>
 
