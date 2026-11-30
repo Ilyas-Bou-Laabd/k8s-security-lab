@@ -1,0 +1,54 @@
+# STEP 3 - The AFTER picture: same app, locked down.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: frontend-sa
+  namespace: demo
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-hardened
+  namespace: demo
+spec:
+  replicas: 2                              # 2 copies = zero downtime when one is killed
+  selector:
+    matchLabels: {app: frontend, tier: hardened}
+  template:
+    metadata:
+      labels: {app: frontend, tier: hardened}
+    spec:
+      serviceAccountName: frontend-sa
+      automountServiceAccountToken: false  # no Kubernetes API token inside the pod
+      enableServiceLinks: false            # don't leak other services' addresses via env vars
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: nginx
+        image: nginxinc/nginx-unprivileged:1.27-alpine   # built to run without root (port 8080)
+        ports:
+        - containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: demo
+spec:
+  selector: {tier: hardened}
+  ports:
+  - {port: 80, targetPort: 8080}

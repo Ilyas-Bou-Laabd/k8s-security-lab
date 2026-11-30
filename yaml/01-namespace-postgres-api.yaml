@@ -1,0 +1,95 @@
+# STEP 1 - The "crown jewels": namespace, database (Postgres), its secret, its storage, and a legit "api" pod.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-secret
+  namespace: demo
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: "ChangeMe-Lab-Only-123"   # lab only, never reuse a real password
+---
+apiVersion: v1
+kind: PersistentVolumeClaim          # the "hard disk" that survives pod deletion
+metadata:
+  name: postgres-pvc
+  namespace: demo
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: demo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: postgres}
+  template:
+    metadata:
+      labels: {app: postgres}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 999
+      containers:
+      - name: postgres
+        image: postgres:16-alpine
+        ports:
+        - containerPort: 5432
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: postgres-secret, key: POSTGRES_PASSWORD}
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        volumeMounts:
+        - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: postgres-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  namespace: demo
+spec:
+  selector: {app: postgres}
+  ports:
+  - {port: 5432, targetPort: 5432}
+---
+# The ONLY pod that is allowed to talk to the database (used to prove "legit traffic still works").
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: api
+        image: postgres:16-alpine
+        command: ["sleep", "infinity"]
+        env:
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef: {name: postgres-secret, key: POSTGRES_PASSWORD}

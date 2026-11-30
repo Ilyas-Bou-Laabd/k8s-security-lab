@@ -1,0 +1,7 @@
+# Dossiers de scan Trivy créés pendant le lab
+vuln/
+hard/
+trivy-report.txt
+# Fichiers système
+.DS_Store
+Thumbs.db

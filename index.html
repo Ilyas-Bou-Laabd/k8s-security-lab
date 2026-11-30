@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Kubernetes : brèche simulée et confinement Zero-Trust</title>
+<style>
+:root{--bg:#FAF5EA;--card:#fff;--ink:#1B1B1B;--mute:#5E5A50;--teal:#1F5F73;--gold:#C99A2E;--code:#1B1B1B;--codeink:#F2EFE6;--line:#D9D2C0}
+@media (prefers-color-scheme:dark){:root{--bg:#161C1F;--card:#1F282C;--ink:#F1ECDD;--mute:#B3AD9C;--teal:#6FB7CC;--gold:#E8C96A;--code:#0D1214;--codeink:#F2EFE6;--line:#34414A}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:48px 24px 32px;max-width:960px;margin:0 auto}
+header p.k{font:600 13px ui-monospace,monospace;letter-spacing:.12em;color:var(--teal);margin:0 0 8px}
+h1{font:700 clamp(30px,5vw,48px)/1.15 Georgia,serif;margin:0 0 12px}
+h2{font:700 28px/1.2 Georgia,serif;margin:0 0 12px}
+h3{font-size:18px;margin:24px 0 8px}
+.lead{color:var(--mute);font-size:19px;margin:0}
+.wrap{max-width:960px;margin:0 auto;padding:0 24px 64px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav div{max-width:960px;margin:0 auto;padding:10px 24px;display:flex;gap:8px 16px;flex-wrap:wrap;font-size:14px}
+nav a{color:var(--teal);text-decoration:none;font-weight:600}
+section{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--teal);padding:28px;margin:24px 0;scroll-margin-top:70px}
+section.gold{border-left-color:var(--gold)}
+.n{font:700 13px ui-monospace,monospace;letter-spacing:.1em;color:var(--gold);margin:0 0 4px}
+pre{position:relative;background:var(--code);color:var(--codeink);padding:18px 20px;overflow-x:auto;font:14.5px/1.55 ui-monospace,"SFMono-Regular",Consolas,monospace;margin:12px 0}
+pre button{position:absolute;top:8px;right:8px;background:var(--teal);color:#fff;border:0;padding:4px 10px;font-size:12px;cursor:pointer}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+p code,td code,li code{background:rgba(127,127,127,.15);padding:1px 5px}
+table{border-collapse:collapse;width:100%;font-size:15px;display:block;overflow-x:auto}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--teal);color:#fff}
+.warn{border-left:6px solid var(--gold);background:var(--card);padding:14px 18px;margin:16px 0}
+.tip{border-left:6px solid var(--teal);background:rgba(127,127,127,.08);padding:12px 18px;margin:16px 0}
+footer{text-align:center;color:var(--mute);padding:32px 24px;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+<p class="k">PROJET DEVSECOPS · CLOUD SECURITY</p>
+<h1>Kubernetes : brèche simulée et confinement Zero-Trust</h1>
+<p class="lead">Un guide pas à pas, de zéro jusqu’au résultat final : on simule un attaquant dans un pod, puis on prouve que Kubernetes contient la brèche, la détecte et se répare.</p>
+</header>
+<nav><div>
+<a href="#avant">Avant de commencer</a><a href="#outils">0 · Outils</a><a href="#projet">1 · Projet</a><a href="#cluster">2 · Cluster</a><a href="#lab">3 · Lab</a><a href="#trivy">4 · Trivy</a><a href="#falco">5 · Falco</a><a href="#phase1">6 · Phase 1</a><a href="#defenses">7 · Défenses</a><a href="#phase2">8 · Phase 2</a><a href="#phase3">9 · Phase 3</a><a href="#reset">10 · Reset</a><a href="#aide">Dépannage</a>
+</div></nav>
+<div class="wrap">
+
+<section id="avant" class="gold">
+<h2>Avant de commencer</h2>
+<div class="warn"><b>À exécuter uniquement sur votre propre cluster local (Minikube).</b> Les « attaques » sont simulées avec <code>kubectl exec</code>, qui remplace une vraie faille RCE.</div>
+<p>L’histoire en trois phases : <b>1.</b> la brèche (Red Team) · <b>2.</b> le confinement (Architecte Cloud) · <b>3.</b> la détection et l’auto-réparation (Blue Team / SOC). On compare un frontend <b>vulnérable</b> (root, token monté, réseau ouvert) à un frontend <b>durci</b> (non-root, pas de token, NetworkPolicies).</p>
+<table>
+<tr><th></th><th>Minimum</th><th>Recommandé</th></tr>
+<tr><td>CPU</td><td>2 cœurs</td><td>4 cœurs ou plus</td></tr>
+<tr><td>RAM</td><td>8 Go</td><td>16 Go</td></tr>
+<tr><td>Disque libre</td><td>20 Go</td><td>30 à 40 Go (SSD)</td></tr>
+</table>
+<div class="tip">PC faible ? Démarrez Minikube avec <code>--cpus=2 --memory=4096</code> et mettez <code>replicas: 1</code> dans le frontend durci pendant les tests.</div>
+</section>
+
+<section id="outils">
+<p class="n">ÉTAPE 0</p><h2>Installer les outils</h2>
+<p>Exemple pour Ubuntu. Sous Windows ou macOS, suivez la documentation officielle de chaque outil.</p>
+<pre><code>sudo apt-get update
+sudo apt-get install -y docker.io git curl
+sudo usermod -aG docker $USER      # puis fermez et rouvrez la session
+
+sudo snap install kubectl --classic
+sudo snap install helm --classic
+
+curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+sudo install minikube-linux-amd64 /usr/local/bin/minikube</code></pre>
+<p>Trivy (scanner de sécurité) :</p>
+<pre><code>sudo apt-get install -y wget gnupg
+wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | gpg --dearmor | sudo tee /usr/share/keyrings/trivy.gpg &gt; /dev/null
+echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb generic main" | sudo tee /etc/apt/sources.list.d/trivy.list
+sudo apt-get update &amp;&amp; sudo apt-get install -y trivy</code></pre>
+<p>Vérification :</p>
+<pre><code>docker --version
+kubectl version --client
+minikube version
+helm version
+trivy --version</code></pre>
+</section>
+
+<section id="projet">
+<p class="n">ÉTAPE 1</p><h2>Récupérer le projet</h2>
+<pre><code>git clone https://github.com/VOTRE-UTILISATEUR/VOTRE-DEPOT.git
+cd VOTRE-DEPOT/yaml
+ls</code></pre>
+<p>Vous devez voir quatre fichiers :</p>
+<table>
+<tr><th>Fichier</th><th>Rôle</th></tr>
+<tr><td><a href="yaml/01-namespace-postgres-api.yaml"><code>01-namespace-postgres-api.yaml</code></a></td><td>Namespace, base PostgreSQL, secret, stockage (PVC) et pod <code>api</code> légitime</td></tr>
+<tr><td><a href="yaml/02-frontend-VULNERABLE.yaml"><code>02-frontend-VULNERABLE.yaml</code></a></td><td>Frontend mal configuré (root, token monté, RBAC trop large)</td></tr>
+<tr><td><a href="yaml/03-frontend-HARDENED.yaml"><code>03-frontend-HARDENED.yaml</code></a></td><td>Frontend durci (non-root, 2 replicas, sans token)</td></tr>
+<tr><td><a href="yaml/04-networkpolicies.yaml"><code>04-networkpolicies.yaml</code></a></td><td>Règles réseau Zero-Trust</td></tr>
+</table>
+<p>Toutes les commandes suivantes se lancent depuis ce dossier <code>yaml</code>.</p>
+</section>
+
+<section id="cluster">
+<p class="n">ÉTAPE 2</p><h2>Démarrer le cluster Minikube avec Calico</h2>
+<pre><code>minikube start --driver=docker --cni=calico --cpus=4 --memory=6g
+kubectl get pods -A</code></pre>
+<p>Attendez que les pods <code>calico</code> soient en <code>Running</code>. <b>Sans <code>--cni=calico</code>, les NetworkPolicies sont ignorées en silence</b> et la phase 2 ne fonctionnera pas.</p>
+</section>
+
+<section id="lab">
+<p class="n">ÉTAPE 3</p><h2>Construire l’« entreprise »</h2>
+<p>L’ordre compte : PostgreSQL doit exister avant les frontends.</p>
+<pre><code>kubectl apply -f 01-namespace-postgres-api.yaml
+kubectl apply -f 02-frontend-VULNERABLE.yaml
+kubectl apply -f 03-frontend-HARDENED.yaml
+kubectl get pods -n demo</code></pre>
+<p>Quand tout est <code>Running</code>, ajoutez des données pour prouver plus tard qu’elles survivent :</p>
+<pre><code>kubectl wait --for=condition=ready pod -l app=postgres -n demo --timeout=120s
+kubectl exec -n demo deploy/api -- psql -h postgres-service -U postgres \
+  -c "CREATE TABLE clients(id serial, name text); INSERT INTO clients(name) VALUES ('Alice'),('Bob');"</code></pre>
+</section>
+
+<section id="trivy">
+<p class="n">ÉTAPE 4 · DEVSECOPS</p><h2>Scanner avec Trivy (avant les attaques)</h2>
+<p>À lancer dans votre terminal normal, pas dans un pod. Trivy lit simplement les fichiers et l’image.</p>
+<pre><code>trivy image --severity HIGH,CRITICAL nginxinc/nginx-unprivileged:1.27-alpine
+
+mkdir vuln hard
+cp 02-frontend-VULNERABLE.yaml vuln/
+cp 03-frontend-HARDENED.yaml hard/
+trivy config vuln/
+trivy config hard/</code></pre>
+<p>Comparez le nombre de <b>FAILURES</b> entre <code>vuln/</code> et <code>hard/</code> : c’est votre « avant / après ». Les résultats exacts dépendent de votre version de Trivy.</p>
+</section>
+
+<section id="falco">
+<p class="n">ÉTAPE 5 · BLUE TEAM</p><h2>Installer Falco (détection)</h2>
+<p>Installez-le <b>avant</b> les attaques, pour voir l’alerte en direct.</p>
+<pre><code>helm repo add falcosecurity https://falcosecurity.github.io/charts
+helm repo update
+helm install falco falcosecurity/falco -n falco --create-namespace \
+  --set tty=true --set driver.kind=modern_ebpf
+kubectl get pods -n falco</code></pre>
+<p>Quand le pod Falco est <code>Running</code>, gardez ce terminal ouvert (c’est le terminal SOC) :</p>
+<pre><code>kubectl logs -n falco -l app.kubernetes.io/name=falco -f</code></pre>
+<div class="warn">Falco est la partie la plus délicate sur Minikube (accès au noyau). Si le pod ne démarre pas, essayez <code>--set driver.kind=ebpf</code>, ou le driver Minikube <code>kvm2</code>. Testez-le un jour à l’avance.</div>
+</section>
+
+<section id="phase1">
+<p class="n">PHASE 1 · RED TEAM</p><h2>La brèche : ce que voit l’attaquant</h2>
+<p>Ouvrez le terminal « attaquant » dans le pod <b>vulnérable</b> :</p>
+<pre><code>kubectl exec -it -n demo deploy/frontend-vulnerable -- sh</code></pre>
+<p>Puis, dans le pod, une commande à la fois (faites une capture à chaque fois) :</p>
+<pre><code>id                                  # uid=0(root) : l'attaquant est root
+env | grep -i postgres              # découvre postgres-service
+nc -zv -w 3 postgres-service 5432   # "open" : la base est joignable
+TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+curl -sk -H "Authorization: Bearer $TOKEN" \
+  https://kubernetes.default.svc/api/v1/namespaces/demo/pods | head -20
+exit</code></pre>
+<p><b>Modèle de menace :</b> accès initial → escalade (root) → découverte → mouvement latéral (base de données) → abus de l’API.</p>
+</section>
+
+<section id="defenses" class="gold">
+<p class="n">ENTRE LES PHASES</p><h2>Activer les défenses Zero-Trust</h2>
+<pre><code>kubectl apply -f 04-networkpolicies.yaml</code></pre>
+<p>Preuve que le trafic légitime fonctionne toujours :</p>
+<pre><code>kubectl exec -n demo deploy/api -- pg_isready -h postgres-service
+# attendu : accepting connections</code></pre>
+</section>
+
+<section id="phase2">
+<p class="n">PHASE 2 · ARCHITECTE CLOUD</p><h2>Le confinement : chaque pivot échoue</h2>
+<p>Même attaquant, mais sur le pod <b>durci</b> :</p>
+<pre><code>kubectl exec -it -n demo deploy/frontend-hardened -- sh</code></pre>
+<table>
+<tr><th>Attaque</th><th>Commande</th><th>Résultat attendu</th><th>Défense</th></tr>
+<tr><td>Qui suis-je ?</td><td><code>id</code></td><td>uid=1000, pas root</td><td>runAsUser</td></tr>
+<tr><td>Installer un outil</td><td><code>apk add nmap</code></td><td>erreur de permission</td><td>utilisateur non-root</td></tr>
+<tr><td>Écrire en root</td><td><code>touch /root/pwned</code></td><td>Permission denied</td><td>utilisateur non-root</td></tr>
+<tr><td>Modifier le système</td><td><code>touch /etc/pwned</code></td><td>Read-only file system</td><td>readOnlyRootFilesystem</td></tr>
+<tr><td>Voler le token</td><td><code>cat /var/run/secrets/kubernetes.io/serviceaccount/token</code></td><td>No such file</td><td>automountServiceAccountToken: false</td></tr>
+<tr><td>Attaquer l’API</td><td><code>curl -sk https://kubernetes.default.svc/api/v1/namespaces/demo/pods</code></td><td>403 Forbidden ou échec</td><td>pas de token, RBAC, egress bloqué</td></tr>
+<tr><td>Trouver la base</td><td><code>env | grep -i postgres</code></td><td>rien</td><td>enableServiceLinks: false</td></tr>
+<tr><td>Joindre la base</td><td><code>nc -zv -w 3 postgres-service 5432</code></td><td>timeout</td><td>NetworkPolicy</td></tr>
+<tr><td>Reverse shell</td><td><code>nc -zv -w 3 8.8.8.8 4444</code></td><td>timeout</td><td>NetworkPolicy (egress)</td></tr>
+</table>
+<div class="tip">Si <code>nc -zv</code> refuse les options : <code>nc -w 3 postgres-service 5432 &lt;/dev/null; echo $?</code> (un code différent de 0 veut dire « bloqué »). Si <code>curl</code> manque : <code>wget -qO- --no-check-certificate URL</code>.</div>
+<p>Pendant ce temps, le terminal Falco doit afficher l’alerte : <i>A shell was spawned in a container with an attached terminal</i>.</p>
+</section>
+
+<section id="phase3">
+<p class="n">PHASE 3 · BLUE TEAM / SOC</p><h2>Détection et auto-réparation</h2>
+<p>Ouvrez un troisième terminal pour observer les pods, puis supprimez un pod « compromis » :</p>
+<pre><code>kubectl get pods -n demo -w</code></pre>
+<pre><code>kubectl delete -n demo $(kubectl get pod -n demo -l tier=hardened -o name | head -1)</code></pre>
+<p>Le ReplicaSet recrée un pod propre. Avec 2 replicas, le site reste disponible. Pour le vérifier :</p>
+<pre><code>kubectl port-forward -n demo svc/frontend 8080:80
+# puis ouvrez http://localhost:8080 et rafraîchissez</code></pre>
+<h3>Les données survivent (PVC)</h3>
+<pre><code>kubectl delete pod -n demo -l app=postgres
+kubectl wait --for=condition=ready pod -l app=postgres -n demo --timeout=120s
+kubectl exec -n demo deploy/api -- psql -h postgres-service -U postgres -c "SELECT * FROM clients;"</code></pre>
+<p>Alice et Bob sont toujours là.</p>
+<div class="warn"><b>Soyez honnêtes devant le jury :</b> la suppression du pod est manuelle ici (Falco Talon peut l’automatiser), <code>kubectl exec</code> simule une vraie faille RCE, et le ReplicaSet recrée un pod même sans attaque. L’intérêt sécurité, c’est que le nouveau pod vient d’une image propre et scannée.</div>
+</section>
+
+<section id="reset" class="gold">
+<p class="n">ÉTAPE 10</p><h2>Tout supprimer et recommencer</h2>
+<h3>Option A : reset rapide (cluster conservé)</h3>
+<pre><code>helm uninstall falco -n falco
+kubectl delete namespace falco
+kubectl delete namespace demo
+rm -rf vuln hard</code></pre>
+<p>Cela supprime aussi les données de la base : refaites l’<a href="#lab">étape 3</a> (y compris le <code>CREATE TABLE</code>).</p>
+<h3>Option B : reset complet depuis zéro</h3>
+<pre><code>minikube delete
+minikube start --driver=docker --cni=calico --cpus=4 --memory=6g</code></pre>
+<p>Pensez à fermer les anciens <code>kubectl port-forward</code> et les shells <code>kubectl exec</code> ouverts.</p>
+</section>
+
+<section id="aide">
+<h2>Dépannage</h2>
+<table>
+<tr><th>Problème</th><th>Cause et solution</th></tr>
+<tr><td><code>connection to localhost:8080 refused</code> ou <code>cluster unreachable</code></td><td>Minikube est arrêté. Lancez Docker, puis <code>minikube start</code> et <code>kubectl get nodes</code>.</td></tr>
+<tr><td>Les NetworkPolicies ne bloquent rien</td><td>Le cluster n’a pas été créé avec <code>--cni=calico</code>. Refaites un <code>minikube delete</code> puis l’étape 2.</td></tr>
+<tr><td><code>ImagePullBackOff</code></td><td>Pas d’Internet, ou image introuvable. Vérifiez la connexion et <code>kubectl describe pod</code>.</td></tr>
+<tr><td>Pod en <code>Pending</code> ou <code>CrashLoopBackOff</code></td><td>Manque de ressources ou erreur d’application : <code>kubectl describe pod -n demo NOM</code> et <code>kubectl logs -n demo NOM</code>.</td></tr>
+<tr><td>Falco ne démarre pas</td><td>Voir l’avertissement de l’étape 5 (driver <code>ebpf</code> ou <code>kvm2</code>).</td></tr>
+<tr><td><code>command not found</code></td><td>L’outil n’est pas installé (étape 0).</td></tr>
+</table>
+</section>
+
+</div>
+<footer>Projet pédagogique · à utiliser uniquement sur un cluster local personnel</footer>
+<script>
+document.querySelectorAll('pre').forEach(function(pre){
+  var b=document.createElement('button');b.textContent='Copier';
+  b.onclick=function(){
+    var t=pre.querySelector('code').innerText;
+    var done=function(){b.textContent='Copié ✓';setTimeout(function(){b.textContent='Copier'},1500)};
+    try{navigator.clipboard.writeText(t).then(done)}catch(e){}
+  };
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

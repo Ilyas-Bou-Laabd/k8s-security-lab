@@ -1,0 +1,50 @@
+# STEP 2 - The BEFORE picture: a badly configured frontend (what attackers love).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sloppy-sa
+  namespace: demo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-reader
+  namespace: demo
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]          # too generous for a web frontend!
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sloppy-binding
+  namespace: demo
+subjects:
+- kind: ServiceAccount
+  name: sloppy-sa
+  namespace: demo
+roleRef:
+  kind: Role
+  name: pod-reader
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-vulnerable
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: frontend, tier: vulnerable}
+  template:
+    metadata:
+      labels: {app: frontend, tier: vulnerable}
+    spec:
+      serviceAccountName: sloppy-sa      # token gets mounted automatically
+      containers:
+      - name: nginx
+        image: nginx:1.27-alpine         # runs as root by default
+        ports:
+        - containerPort: 80
