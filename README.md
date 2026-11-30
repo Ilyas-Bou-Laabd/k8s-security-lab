@@ -217,9 +217,9 @@ Captures d'écran : placez vos images dans docs/screenshots/ puis décommentez c
 
 | Rôle | Phase | Nom |
 |---|---|---|
-| 🔴 Red Team | Phase 1 · La brèche | _Prénom Nom_ |
-| 🏛️ Architecte Cloud | Phase 2 · Le confinement | _Prénom Nom_ |
-| 🔵 Blue Team / SOC | Phase 3 · Détection et réparation | _Prénom Nom_ |
+| 🔴 Red Team | Phase 1 · La brèche | _Ilyas Bou-laabd_ |
+| 🏛️ Architecte Cloud | Phase 2 · Le confinement | _Soufiane Ouabou_ |
+| 🔵 Blue Team / SOC | Phase 3 · Détection et réparation | _Said Id m’barek_ |
 
 ---
 
