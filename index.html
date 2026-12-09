@@ -41,7 +41,7 @@ footer{text-align:center;color:var(--mute);padding:32px 24px;font-size:14px}
 <p class="lead">Un guide pas à pas, de zéro jusqu’au résultat final : on simule un attaquant dans un pod, puis on prouve que Kubernetes contient la brèche, la détecte et se répare.</p>
 </header>
 <nav><div>
-<a href="#avant">Avant de commencer</a><a href="#outils">0 · Outils</a><a href="#projet">1 · Projet</a><a href="#cluster">2 · Cluster</a><a href="#lab">3 · Lab</a><a href="#trivy">4 · Trivy</a><a href="#falco">5 · Falco</a><a href="#phase1">6 · Phase 1</a><a href="#defenses">7 · Défenses</a><a href="#phase2">8 · Phase 2</a><a href="#phase3">9 · Phase 3</a><a href="#reset">10 · Reset</a><a href="#aide">Dépannage</a>
+<a href="#avant">Avant de commencer</a><a href="#outils">0 · Outils</a><a href="#projet">1 · Projet</a><a href="#cluster">2 · Cluster</a><a href="#lab">3 · Lab</a><a href="#trivy">4 · Trivy</a><a href="#falco">5 · Falco</a><a href="#phase1">6 · Phase 1</a><a href="#defenses">7 · Défenses</a><a href="#phase2">8 · Phase 2</a><a href="#phase3">9 · Phase 3</a><a href="#aide">Dépannage</a>
 </div></nav>
 <div class="wrap">
 
@@ -85,8 +85,8 @@ trivy --version</code></pre>
 
 <section id="projet">
 <p class="n">ÉTAPE 1</p><h2>Récupérer le projet</h2>
-<pre><code>git clone https://github.com/VOTRE-UTILISATEUR/VOTRE-DEPOT.git
-cd VOTRE-DEPOT/yaml
+<pre><code>git clone https://github.com/Ilyas-Bou-Laabd/k8s-security-lab.git
+cd k8s-security-lab/yaml
 ls</code></pre>
 <p>Vous devez voir quatre fichiers :</p>
 <table>
@@ -142,14 +142,14 @@ helm install falco falcosecurity/falco -n falco --create-namespace \
 kubectl get pods -n falco</code></pre>
 <p>Quand le pod Falco est <code>Running</code>, gardez ce terminal ouvert (c’est le terminal SOC) :</p>
 <pre><code>kubectl logs -n falco -l app.kubernetes.io/name=falco -f</code></pre>
-<div class="warn">Falco est la partie la plus délicate sur Minikube (accès au noyau). Si le pod ne démarre pas, essayez <code>--set driver.kind=ebpf</code>, ou le driver Minikube <code>kvm2</code>. Testez-le un jour à l’avance.</div>
+<div class="warn">Falco est la partie la plus délicate sur Minikube (accès au noyau). Si le pod ne démarre pas, essayez <code>--set driver.kind=ebpf</code>, ou le driver Minikube <code>kvm2</code>.</div>
 </section>
 
 <section id="phase1">
 <p class="n">PHASE 1 · RED TEAM</p><h2>La brèche : ce que voit l’attaquant</h2>
 <p>Ouvrez le terminal « attaquant » dans le pod <b>vulnérable</b> :</p>
 <pre><code>kubectl exec -it -n demo deploy/frontend-vulnerable -- sh</code></pre>
-<p>Puis, dans le pod, une commande à la fois (faites une capture à chaque fois) :</p>
+<p>Puis, dans le pod, une commande à la fois :</p>
 <pre><code>id                                  # uid=0(root) : l'attaquant est root
 env | grep -i postgres              # découvre postgres-service
 nc -zv -w 3 postgres-service 5432   # "open" : la base est joignable
@@ -201,21 +201,6 @@ exit</code></pre>
 kubectl wait --for=condition=ready pod -l app=postgres -n demo --timeout=120s
 kubectl exec -n demo deploy/api -- psql -h postgres-service -U postgres -c "SELECT * FROM clients;"</code></pre>
 <p>Alice et Bob sont toujours là.</p>
-<div class="warn"><b>Soyez honnêtes devant le jury :</b> la suppression du pod est manuelle ici (Falco Talon peut l’automatiser), <code>kubectl exec</code> simule une vraie faille RCE, et le ReplicaSet recrée un pod même sans attaque. L’intérêt sécurité, c’est que le nouveau pod vient d’une image propre et scannée.</div>
-</section>
-
-<section id="reset" class="gold">
-<p class="n">ÉTAPE 10</p><h2>Tout supprimer et recommencer</h2>
-<h3>Option A : reset rapide (cluster conservé)</h3>
-<pre><code>helm uninstall falco -n falco
-kubectl delete namespace falco
-kubectl delete namespace demo
-rm -rf vuln hard</code></pre>
-<p>Cela supprime aussi les données de la base : refaites l’<a href="#lab">étape 3</a> (y compris le <code>CREATE TABLE</code>).</p>
-<h3>Option B : reset complet depuis zéro</h3>
-<pre><code>minikube delete
-minikube start --driver=docker --cni=calico --cpus=4 --memory=6g</code></pre>
-<p>Pensez à fermer les anciens <code>kubectl port-forward</code> et les shells <code>kubectl exec</code> ouverts.</p>
 </section>
 
 <section id="aide">
